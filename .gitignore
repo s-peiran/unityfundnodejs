@@ -1,0 +1,10 @@
+node_modules/
+.next/
+.data/
+.env*
+!.env.example
+source-unityfund/
+*.tsbuildinfo
+test-results/
+.npm-cache/
+artifacts/

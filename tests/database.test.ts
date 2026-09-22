@@ -1,0 +1,39 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync } from 'node:fs';
+import { campaignInput, donationInput } from '../src/lib/validation';
+mkdirSync('.data',{recursive:true});
+process.env.DEMO_MODE='true';
+process.env.DATABASE_URL='';
+process.env.PGLITE_DATA_DIR=mkdtempSync('.data/test-');
+const {db}=await import('../src/lib/db');
+test('seeded PostgreSQL ledger matches campaign balances',async()=>{
+  const database=await db();
+  const result=await database.query('SELECT c.id FROM uf_campaigns c LEFT JOIN uf_donations d ON d.campaign_id=c.id GROUP BY c.id HAVING c.raised <> COALESCE(SUM(d.amount),0)');
+  assert.equal(result.rows.length,0);
+});
+test('duplicate favorites are prevented by PostgreSQL',async()=>{
+  const database=await db();
+  await assert.rejects(database.query('INSERT INTO uf_favorites(user_id,campaign_id) VALUES(2,1)'));
+  const result=await database.query('SELECT COUNT(*)::int AS count FROM uf_favorites WHERE user_id=2 AND campaign_id=1');
+  assert.equal(result.rows[0].count,1);
+});
+test('failed contribution transaction rolls back balance changes',async()=>{
+  const database=await db();
+  const before=(await database.query('SELECT raised FROM uf_campaigns WHERE id=1')).rows[0].raised;
+  await assert.rejects(database.transaction(async q=>{
+    await q('UPDATE uf_campaigns SET raised=raised+100 WHERE id=1');
+    await q('INSERT INTO uf_donations(user_id,campaign_id,amount) VALUES(999999,1,100)');
+  }));
+  assert.equal((await database.query('SELECT raised FROM uf_campaigns WHERE id=1')).rows[0].raised,before);
+});
+test('contribution validation rejects negative, fractional-cent, and excessive amounts',()=>{
+  for(const amount of [-1,0,0.001,1000001,NaN])assert.equal(donationInput.safeParse({campaign_id:1,amount}).success,false);
+  assert.equal(donationInput.safeParse({campaign_id:1,amount:25.50}).success,true);
+});
+test('campaign validation rejects unsafe image protocols and invalid goals',()=>{
+  const valid={title:'A brighter future',description:'Helping children have a safe place to learn.',goal:1000,category_id:1,end_date:'2027-01-01',location:'Singapore',image:''};
+  assert.equal(campaignInput.safeParse(valid).success,true);
+  assert.equal(campaignInput.safeParse({...valid,goal:-5}).success,false);
+  assert.equal(campaignInput.safeParse({...valid,image:'javascript:alert(1)'}).success,false);
+});

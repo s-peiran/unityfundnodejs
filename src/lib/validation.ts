@@ -1,0 +1,5 @@
+import { z } from 'zod';
+export const campaignInput = z.object({title:z.string().trim().min(5).max(150),description:z.string().trim().min(20).max(5000),goal:z.coerce.number().positive().max(999999999),category_id:z.coerce.number().int().positive(),end_date:z.iso.date(),location:z.string().trim().min(2).max(150),image:z.string().url().refine(s=>s.startsWith('https://'),'Use an HTTPS image URL').or(z.literal(''))});
+export const userInput = z.object({name:z.string().trim().min(2).max(150),email:z.email().max(200),role:z.enum(['fundraiser','donee','user_admin','platform_manager']),permission:z.string().trim().max(150),phone:z.string().max(40),address:z.string().max(300)});
+export const categoryInput = z.object({name:z.string().trim().min(2).max(100),description:z.string().trim().max(1000)});
+export const donationInput = z.object({campaign_id:z.coerce.number().int().positive(),amount:z.coerce.number().positive().max(1000000).refine(n=>Math.abs(n*100-Math.round(n*100))<0.00001,'Use at most two decimal places')});

@@ -1,0 +1,9 @@
+node_modules
+.next
+.data
+.npm-cache
+source-unityfund
+.git
+.env*
+artifacts
+test-results
