@@ -1,12 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import { Client } from 'pg';
 import { campaignInput, donationInput } from '../src/lib/validation';
 mkdirSync('.data',{recursive:true});
 process.env.DEMO_MODE='true';
 process.env.DATABASE_URL='';
 process.env.PGLITE_DATA_DIR=mkdtempSync('.data/test-');
-const {db}=await import('../src/lib/db');
+const {db, stripSslMode, buildPoolOptions}=await import('../src/lib/db');
 test('seeded PostgreSQL ledger matches campaign balances',async()=>{
   const database=await db();
   const result=await database.query('SELECT c.id FROM uf_campaigns c LEFT JOIN uf_donations d ON d.campaign_id=c.id GROUP BY c.id HAVING c.raised <> COALESCE(SUM(d.amount),0)');
@@ -36,4 +38,29 @@ test('campaign validation rejects unsafe image protocols and invalid goals',()=>
   assert.equal(campaignInput.safeParse(valid).success,true);
   assert.equal(campaignInput.safeParse({...valid,goal:-5}).success,false);
   assert.equal(campaignInput.safeParse({...valid,image:'javascript:alert(1)'}).success,false);
+});
+test('CNPG stripSslMode removes sslmode without re-encoding credentials or mangling params',()=>{
+  assert.equal(
+    stripSslMode('postgresql://u:p@ss:w%rd!$*@cluster-rw:5432/app?sslmode=require'),
+    'postgresql://u:p@ss:w%rd!$*@cluster-rw:5432/app',
+  );
+  assert.equal(
+    stripSslMode('postgresql://u:p@ss:w%rd!$*@cluster-rw:5432/app?sslmode=require&connect_timeout=5&application_name=uf'),
+    'postgresql://u:p@ss:w%rd!$*@cluster-rw:5432/app?connect_timeout=5&application_name=uf',
+  );
+  assert.equal(
+    stripSslMode('postgresql://u:p@cluster-rw:5432/app?connect_timeout=5&SSLMODE=verify-full'),
+    'postgresql://u:p@cluster-rw:5432/app?connect_timeout=5',
+  );
+});
+test('CNPG buildPoolOptions preserves explicit CA certificate on pg Client when URL had sslmode=require',()=>{
+  const dir=mkdtempSync('.data/ca-');
+  const caFile=path.join(dir,'ca.crt');
+  const fakeCa='-----BEGIN CERTIFICATE-----\nCNPG_PRIVATE_CA\n-----END CERTIFICATE-----\n';
+  writeFileSync(caFile,fakeCa);
+  const options=buildPoolOptions('postgresql://app:s3cr!t@cluster-rw:5432/unityfund?sslmode=require&application_name=uf',caFile);
+  assert.equal(options.connectionString,'postgresql://app:s3cr!t@cluster-rw:5432/unityfund?application_name=uf');
+  const client=new Client(options) as unknown as {ssl:{ca:string;rejectUnauthorized:boolean}};
+  assert.equal(client.ssl.ca,fakeCa);
+  assert.equal(client.ssl.rejectUnauthorized,true);
 });

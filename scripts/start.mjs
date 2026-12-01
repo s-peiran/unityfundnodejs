@@ -6,6 +6,6 @@ nextEnv.loadEnvConfig(process.cwd(),mode === 'dev');
 const port = process.env.APP_CONTAINER_PORT || process.env.PORT || '3000';
 if (!/^\d+$/.test(port) || +port < 1 || +port > 65535) throw new Error('APP_CONTAINER_PORT must be a valid port');
 const args = mode === 'dev' ? ['node_modules/next/dist/bin/next', 'dev', '--hostname', '0.0.0.0', '--port', port] : ['.next/standalone/server.js'];
-const child = spawn(process.execPath, args, { stdio: 'inherit', env: { ...process.env, PORT: port, HOSTNAME: '0.0.0.0', PGLITE_DATA_DIR: path.resolve(process.env.PGLITE_DATA_DIR || '.data/unityfund') } });
+const child = spawn(process.execPath, args, { stdio: 'inherit', env: { ...process.env, PORT: port, HOSTNAME: '0.0.0.0', NEXT_TELEMETRY_DISABLED: process.env.NEXT_TELEMETRY_DISABLED || '1', PGLITE_DATA_DIR: path.resolve(process.env.PGLITE_DATA_DIR || '.data/unityfund') } });
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
 child.on('exit', code => process.exit(code ?? 0));

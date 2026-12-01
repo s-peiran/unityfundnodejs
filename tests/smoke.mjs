@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 const base=process.env.TEST_BASE_URL||'http://localhost:3000';
+const baseOrigin=new URL(base).origin;
 let cookie='';
 async function data(){const r=await fetch(`${base}/api/data`,{headers:{cookie}});assert.equal(r.status,200);return r.json();}
-async function action(body,expected=200,origin=base){const r=await fetch(`${base}/api/actions`,{method:'POST',headers:{'Content-Type':'application/json',Origin:origin,cookie},body:JSON.stringify(body)});const content=await r.json();assert.equal(r.status,expected,JSON.stringify(content));if(r.headers.get('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0];return content;}
+async function action(body,expected=200,origin=baseOrigin){const r=await fetch(`${base}/api/actions`,{method:'POST',headers:{'Content-Type':'application/json',Origin:origin,cookie},body:JSON.stringify(body)});const content=await r.json();assert.equal(r.status,expected,JSON.stringify(content));if(r.headers.get('set-cookie'))cookie=r.headers.get('set-cookie').split(';')[0];return content;}
 assert.equal((await fetch(base+'/api/health')).status,200);
 assert.equal((await data()).demo,true,'Run these mutations only against a disposable demo instance.');
 await action({action:'switch-role',role:'fundraiser'});
@@ -40,6 +41,7 @@ assert.equal((await data()).campaigns.find(a=>a.id===c.id).status,'Completed');
 assert.ok((await data()).campaigns.find(a=>a.id===c.id).completed_at);
 await action({action:'switch-role',role:'donee'});
 await action({action:'donate',campaign_id:c.id,amount:10},400);
-const tampered=await fetch(`${base}/api/data`,{headers:{cookie:'uf_session=invalid'}});
+const cookieName=cookie.split('=')[0]||'unityfund-session';
+const tampered=await fetch(`${base}/api/data`,{headers:{cookie:`${cookieName}=invalid`}});
 assert.equal(tampered.status,401);
 console.log('PASS: health, role switching, origin checks, role restrictions, campaign create/edit/complete, idempotent favorites, validation, contribution persistence, category creation, account creation/suspension.');

@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ZodError } from 'zod';
-import { currentUser, sign, cookieOptions } from '@/lib/auth';
+import { currentUser, sign, cookieOptions, sessionCookieName } from '@/lib/auth';
 import { db, isDemo } from '@/lib/db';
 import { campaignInput, userInput, categoryInput, donationInput } from '@/lib/validation';
 import type { Role } from '@/lib/types';
-import { appOrigin } from '@/lib/origin';
+import { publicOrigin } from '@/lib/origin';
 class HttpError extends Error { constructor(message:string,public status=400){super(message);} }
 export async function POST(request: NextRequest) {
   const origin=request.headers.get('origin');
-  if(!origin || origin!==appOrigin(request)) return NextResponse.json({error:'Request origin not allowed.'},{status:403});
+  if(!origin || origin!==publicOrigin(request)) return NextResponse.json({error:'Request origin not allowed.'},{status:403});
   try {
     const user=await currentUser();
     if(!user) throw new HttpError('Please sign in to continue.',401);
@@ -23,7 +23,7 @@ export async function POST(request: NextRequest) {
         const result=await database.query('SELECT id FROM uf_users WHERE role=$1 AND status=\'Active\' ORDER BY id LIMIT 1',[body.role]);
         if(!result.rows.length) throw new HttpError('No active demo account for this role.');
         const response=NextResponse.json({ok:true});
-        response.cookies.set('uf_session',await sign({id:result.rows[0].id}),cookieOptions());return response;
+        response.cookies.set(sessionCookieName(),await sign({id:result.rows[0].id}),cookieOptions());return response;
       }
       case 'campaign': {
         allow('fundraiser');
