@@ -49,6 +49,16 @@ npm run provision-admin -- admin@example.com "Workspace Admin"
 
 Then sign in as that administrator and create the fundraiser, supporter, and platform manager accounts. The manager creates categories before the fundraiser publishes campaigns. Auth0 credentials are not included; live identity-provider verification requires your tenant.
 
+### Microsoft Entra ID
+
+For a single-tenant Entra Web registration, set `OIDC_ISSUER_URL=https://login.microsoftonline.com/<tenant-id>/v2.0`, `OIDC_CLIENT_ID` and `OIDC_CLIENT_SECRET` in `.env.local`. Register `/api/auth/callback` on the app's public URL, including any configured base path. Supply the user's Entra Object ID when provisioning the first administrator.
+
+```sh
+npm run provision-admin -- admin@example.com "Workspace Admin" <entra-user-object-id>
+```
+
+UnityFund matches Entra users by their tenant ID and user Object ID.
+
 ## Included workflows
 
 - Fundraiser: create/edit campaigns, search/filter, pause/reactivate/complete campaigns, completed history, campaign views and save counts, supporter activity, charts, CSV exports.

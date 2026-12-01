@@ -10,6 +10,7 @@ import {
   oidcCookieName,
 } from '@/lib/auth';
 import { db, isDemo } from '@/lib/db';
+import { oidcUserId } from '@/lib/oidc-users';
 import { appUrl, publicOrigin } from '@/lib/origin';
 
 async function config() {
@@ -73,19 +74,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         expectedNonce: String(flow.nonce),
         idTokenExpected: true,
       });
-      const claims = tokens.claims();
-      if (!claims?.sub || !claims.email || claims.email_verified !== true) {
-        throw new Error('A verified email is required.');
-      }
-      const database = await db();
-      // Bind an administrator-provisioned account once; never fall back to another user's ID.
-      const result = await database.query(
-        `UPDATE uf_users SET subject=$1 WHERE email=$2 AND status='Active' AND (subject IS NULL OR subject=$1) RETURNING id`,
-        [claims.sub, claims.email],
-      );
-      if (!result.rows.length) throw new Error('Ask your administrator to provision your account.');
+      const id = await oidcUserId(tokens.claims());
+      if (!id) throw new Error('Ask your administrator to provision your account.');
       const response = NextResponse.redirect(appUrl(request, '/'));
-      response.cookies.set(sessionCookieName(), await sign({ id: result.rows[0].id }), cookieOptions());
+      response.cookies.set(sessionCookieName(), await sign({ id }), cookieOptions());
       response.cookies.set(oidcCookieName(), '', clearCookieOptions());
       return response;
     }

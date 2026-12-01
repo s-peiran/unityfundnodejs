@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { Client } from 'pg';
 import { campaignInput, donationInput } from '../src/lib/validation';
+import { oidcUserId } from '../src/lib/oidc-users';
 mkdirSync('.data',{recursive:true});
 process.env.DEMO_MODE='true';
 process.env.DATABASE_URL='';
@@ -19,6 +20,30 @@ test('duplicate favorites are prevented by PostgreSQL',async()=>{
   await assert.rejects(database.query('INSERT INTO uf_favorites(user_id,campaign_id) VALUES(2,1)'));
   const result=await database.query('SELECT COUNT(*)::int AS count FROM uf_favorites WHERE user_id=2 AND campaign_id=1');
   assert.equal(result.rows[0].count,1);
+});
+test('Entra sign-in matches an active provisioned user by tenant and object ID', async () => {
+  const tenant = '10000000-0000-4000-8000-000000000001';
+  const objectId = '10000000-0000-4000-8000-000000000002';
+  const issuer = `https://login.microsoftonline.com/${tenant}/v2.0`;
+  const previousIssuer = process.env.OIDC_ISSUER_URL;
+  process.env.OIDC_ISSUER_URL = issuer;
+  try {
+    const database = await db();
+    const { rows: [user] } = await database.query(
+      "INSERT INTO uf_users(name,email,role,subject) VALUES('Entra user',$1,'user_admin',$2) RETURNING id",
+      ['entra@example.test', `entra:${tenant}:${objectId}`],
+    );
+    const claims = { iss: issuer, sub: 'pairwise-user', aud: 'client', exp: 5, iat: 1, tid: tenant, oid: objectId };
+    assert.equal(await oidcUserId(claims), user.id);
+    assert.equal(await oidcUserId({ ...claims, oid: tenant, email: 'entra@example.test', email_verified: true }), undefined);
+    await assert.rejects(oidcUserId({ ...claims, oid: undefined }), /configured tenant/);
+    await assert.rejects(oidcUserId({ ...claims, tid: objectId }), /configured tenant/);
+    await database.query("UPDATE uf_users SET status='Suspended' WHERE id=$1", [user.id]);
+    assert.equal(await oidcUserId(claims), undefined);
+  } finally {
+    if (previousIssuer === undefined) delete process.env.OIDC_ISSUER_URL;
+    else process.env.OIDC_ISSUER_URL = previousIssuer;
+  }
 });
 test('failed contribution transaction rolls back balance changes',async()=>{
   const database=await db();
